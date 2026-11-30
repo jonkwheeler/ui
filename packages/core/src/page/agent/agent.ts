@@ -789,6 +789,11 @@ function malformed(input: unknown) {
   }
 }
 
+function errorText(parts: Bound[], error: unknown) {
+  const part = parts.find((part) => part.el.id === error)
+  return (part && textOf(part.el)) || error
+}
+
 function describe(entry: Entry, instance: PrimitiveInstance, parts: Bound[]) {
   const state = instance.get() as Record<string, unknown>
   const api = instance.api as Record<string, unknown>
@@ -841,8 +846,11 @@ function describe(entry: Entry, instance: PrimitiveInstance, parts: Bound[]) {
     }
     if (entry.secret && key === "query") {
       out[key] = "[redacted]"
-    } else if (entry.secret && key === "errors" && Array.isArray(value)) {
-      out[key] = value.map(() => "[redacted]")
+    } else if (key === "errors" && Array.isArray(value)) {
+      // A field's errors are its error parts' ids, for `aria-describedby`.
+      out[key] = value.map((error) =>
+        entry.secret ? "[redacted]" : errorText(parts, error)
+      )
     } else {
       out[key] = value
     }
@@ -2828,11 +2836,13 @@ function createAgent(
       }
       // A parent can take a controlled value after work of its own, like a
       // React action, so one that stays gets about a second before it didn't take.
-      for (
-        let tries = 0;
-        tries < patience && stays() && !callerSignal?.aborted;
-        tries++
-      ) {
+      let tries = 0
+      for (; tries < patience && stays() && !callerSignal?.aborted; tries++) {
+        await frames()
+      }
+      // A late change renders after it takes, like a modal making the page
+      // behind it inert, and the next step must find the page that way.
+      if (tries && !stays()) {
         await frames()
       }
       const { step, min } = instance.get() as { step?: unknown; min?: unknown }
