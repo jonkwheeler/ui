@@ -206,6 +206,8 @@ export {
   isRenderFunction,
   mergeProps,
   mergeRefs,
+  mergeStyles,
+  prevented,
   renderElement,
   styleObject,
   type RenderProp,
