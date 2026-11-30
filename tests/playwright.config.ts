@@ -10,7 +10,7 @@ import {
 // Each session can run its own playground with PLAYGROUND_PORT, so parallel work never shares a server.
 const port = process.env.PLAYGROUND_PORT ?? "5300"
 
-// *-ssr fixtures render to a string, then hydrate it. Vue, Svelte, Solid and Octane render theirs in Node.
+// *-ssr fixtures render to a string, then hydrate it. Vue, Svelte, Solid, Angular and Octane render theirs in Node.
 // octane-tsrx runs Octane's specs against fixtures written as `.tsrx` templates.
 const frameworks = [
   "react",
@@ -27,6 +27,9 @@ const frameworks = [
   "solid",
   "solid-data",
   "solid-ssr",
+  "angular",
+  "angular-data",
+  "angular-ssr",
   "octane",
   "octane-data",
   "octane-ssr",
@@ -129,7 +132,7 @@ export default defineConfig<{ playground: boolean }>({
       testMatch: portalSpecs,
       testIgnore: [kitchenSinks, countGates, ...specsThatSkip(framework)],
     })),
-    ...["react", "vue", "web", "svelte", "solid", "octane"].map(
+    ...["react", "vue", "web", "svelte", "solid", "angular", "octane"].map(
       (framework) => ({
         name: `${framework}-sheet`,
         use: {

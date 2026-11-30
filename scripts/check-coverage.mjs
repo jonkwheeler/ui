@@ -13,13 +13,21 @@ const leakFixture = readFileSync(
   at("apps/playground/src/fixtures/leaks/react.tsx"),
   "utf8"
 )
-const docsFrameworks = ["react", "vue", "svelte", "solid", "web-components"]
+const docsFrameworks = [
+  "react",
+  "vue",
+  "svelte",
+  "solid",
+  "web-components",
+  "angular",
+]
 const fixtureFrameworks = [
   "react",
   "vue",
   "web",
   "solid",
   "svelte",
+  "angular",
   "octane",
   "octane-tsrx",
 ]

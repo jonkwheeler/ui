@@ -14,7 +14,15 @@ import path from "node:path"
 import { parseArgs } from "node:util"
 
 const root = path.resolve(import.meta.dirname, "..")
-const frameworks = ["react", "vue", "svelte", "solid", "web", "octane"]
+const frameworks = [
+  "react",
+  "vue",
+  "svelte",
+  "solid",
+  "web",
+  "angular",
+  "octane",
+]
 
 const { values: flags } = parseArgs({
   options: {
