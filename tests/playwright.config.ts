@@ -112,7 +112,7 @@ export default defineConfig<{ playground: boolean }>({
       use: { browserName: "chromium" as const, framework },
       testIgnore: [
         ...specsThatSkip(framework),
-        ...(framework.includes("-") ? [agentRules] : []),
+        ...(/-(data|ssr)$/.test(framework) ? [agentRules] : []),
       ],
     })),
     // The popup specs with every root popup portaled into a container. Core

@@ -16,7 +16,7 @@ const differs: Record<string, string[]> = {
   // A menu that rows share reads the row of whichever trigger it met first.
   alignment: ["web"],
   // A link without a value gets a generated one, which each framework makes its own way.
-  "navigation-menu": ["vue", "web", "svelte", "solid"],
+  "navigation-menu": ["vue", "web", "svelte", "solid", "octane", "octane-tsrx"],
 }
 
 type Listed = {
