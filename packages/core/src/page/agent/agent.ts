@@ -186,6 +186,7 @@ const internalOf = (instance: PrimitiveInstance) =>
         elementOf?: (key: string) => Element | undefined
         allowCustomValue?: () => boolean
         options?: () => { emptyItems?: unknown }
+        isBranch?: (key: string) => boolean
       }
     }
   ).internal
@@ -2556,6 +2557,19 @@ function createAgent(
           )
         }
       }
+      // One number, like a single slider's, takes no object, flag or list.
+      if (
+        action === "setValue" &&
+        numeric &&
+        !Array.isArray(state.value) &&
+        args[0] !== null &&
+        typeof args[0] !== "string" &&
+        !(typeof args[0] === "number" && Number.isFinite(args[0]))
+      ) {
+        throw new Error(
+          `setValue on ${entry.label ?? entry.component} (${entry.ref}) takes a number.`
+        )
+      }
       // The api would clamp a number past its range and report a change the step didn't ask for.
       if (action === "setValue") {
         const { min, max } = state
@@ -2793,6 +2807,24 @@ function createAgent(
         if (listed && unknown !== undefined) {
           throw wrongGuess(
             `No item ${JSON.stringify(unknown)} in ${entry.label ?? entry.component} (${entry.ref}).`
+          )
+        }
+        // An item with no children has nothing to expand, as `expand` says.
+        const isBranch = internalOf(instance)?.isBranch
+        const leaf =
+          action === "setExpanded" && isBranch
+            ? [args[0]]
+                .flat()
+                .find(
+                  (value) =>
+                    known.has(key(value)) &&
+                    !isBranch(key(value)) &&
+                    !kept(value)
+                )
+            : undefined
+        if (leaf !== undefined) {
+          throw new Error(
+            `setExpanded on ${entry.label ?? entry.component} (${entry.ref}) takes items with children, and ${JSON.stringify(leaf)} has none.`
           )
         }
       }
