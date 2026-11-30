@@ -112,6 +112,8 @@ const placeOf = new WeakMap<AgentComponent, string[]>()
 const leftFrom = new WeakMap<AgentComponent, number>()
 const partsOf = new WeakMap<PrimitiveInstance, ReadonlyMap<string, Part>>()
 const optionsOf = new WeakMap<PrimitiveInstance, () => object>()
+// The key of each component whose change the app canceled in the agent's step.
+const canceled = new Map<string, string>()
 // What an agent's step changed on a key its component commits, like a
 // slider's value, with no commit since, and the value before the step.
 type Uncommitted = Map<string, { details: Details; from: unknown }>
@@ -342,10 +344,14 @@ function remember(entry: Entry, parts: Bound[]) {
   entries.set(ref, entry)
 }
 
+// The map can hold parts out of the kernel's order, like a trigger menu's
+// input made again after its list.
 function bound(instance: PrimitiveInstance) {
-  return [...(partsOf.get(instance)?.values() ?? [])].filter(
-    (part) => part.el?.isConnected
-  ) as Bound[]
+  return (
+    [...(partsOf.get(instance)?.values() ?? [])] as (Part & { rank?: number })[]
+  )
+    .filter((part) => part.el?.isConnected)
+    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0)) as Bound[]
 }
 
 // The parts every step on a component touches: the ones with no key, and
@@ -418,9 +424,17 @@ function labelOf(parts: Bound[], entry?: Entry) {
       ? found[0].el
       : found.find((part) => !part.key)?.el
   }
+  // An item's label, like a tree's only one, names the item, not what holds it.
+  const ownLabel = () => {
+    const el = first("label")
+    const key = parts.find((part) => part.el === el)?.key
+    return parts.some((part) => part.slot === "item" && part.key === key)
+      ? undefined
+      : el
+  }
   const text = (el: Element | undefined) =>
     (el && textOf(el).slice(0, 80)) || undefined
-  const label = text(first("label"))
+  const label = text(ownLabel())
   if (label) {
     return label
   }
@@ -729,6 +743,11 @@ function install() {
   watchers.add = watch
   watchers.change = report
   watchers.commit = settle
+  watchers.cancel = (id, key, source) => {
+    if (source === "agent") {
+      canceled.set(id, key)
+    }
+  }
   watchEarlier()
 }
 
@@ -753,6 +772,7 @@ function elementsOf(ref: string) {
 export {
   bound,
   type Bound,
+  canceled,
   commitStep,
   componentLabel,
   elementsOf,

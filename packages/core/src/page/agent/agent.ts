@@ -22,6 +22,7 @@ import {
 import { guardedActions } from "./guard"
 import {
   bound,
+  canceled,
   commitStep,
   componentLabel,
   rowElementOf,
@@ -450,14 +451,26 @@ const isItem = (part: Bound) =>
 // The items on the page, named by their trigger when they have one, like an
 // accordion's sections, else by their text.
 function renderedItems(parts: Bound[]) {
+  const triggers = new Map(
+    parts
+      .filter((part) => part.slot === "trigger")
+      .map((part) => [part.key, part.el])
+  )
+  const links = parts.filter((part) => part.slot === "link")
+  // An item holding a link and no trigger, like a navigation menu's
+  // top-level link, opens nothing.
   const items = inDocumentOrder(
-    parts.filter((part) => isItem(part) && reachable(part.el))
+    parts.filter(
+      (part) =>
+        isItem(part) &&
+        reachable(part.el) &&
+        (triggers.has(part.key) ||
+          !links.some((link) => part.el.contains(link.el)))
+    )
   )
   const nested = items.map((part) => part.el)
   return items.map((part) => {
-    const el =
-      parts.find((other) => other.slot === "trigger" && other.key === part.key)
-        ?.el ?? part.el
+    const el = triggers.get(part.key) ?? part.el
     return { value: part.key, label: textOf(el, nested) || nameOf(el) }
   })
 }
@@ -2262,10 +2275,14 @@ function createAgent(
     // its row text is what the step says, or the steps after it don't run.
     if (action === "expect") {
       const state = instance.get() as Record<string, unknown>
-      const key = fieldKey(
-        stateKeys(entry, state).filter((key) => key in state)
-      )
-      const held = key ? state[key] : undefined
+      // A reading nothing sets, like a progress bar's, is its value too, as the snapshot shows it.
+      const reading =
+        "value" in state &&
+        typeof (instance.api as Record<string, unknown>).setValue !== "function"
+      const key =
+        fieldKey(stateKeys(entry, state).filter((key) => key in state)) ??
+        (reading ? "value" : undefined)
+      const held = key ? (state[key] ?? null) : undefined
       const name = `${entry.label ?? entry.component} (${entry.ref})`
       // Guesses at a private value would read it, one check at a time.
       if (redact(entry, held) !== held) {
@@ -2429,6 +2446,12 @@ function createAgent(
           `${action} on ${entry.label ?? entry.component} (${entry.ref}) takes one of its items: ${items?.map((item) => item.label).join(", ") || "none"}.`
         )
       }
+      // An expand or collapse takes one item or panel, and the api would hold a list as one.
+      if (/^(expand|collapse|toggle)$/.test(action) && Array.isArray(args[0])) {
+        throw new Error(
+          `${action} on ${entry.label ?? entry.component} (${entry.ref}) takes one item, not a list.`
+        )
+      }
       // Command's `run` takes one of its commands. Another component's own `run` takes what it says.
       const runsCommand = action === "run" && entry.component === "command"
       // A run with no command runs the highlighted one, so it's named here, where its marks are read
@@ -2454,11 +2477,7 @@ function createAgent(
         entry.agent?.closed && !internalOf(instance)?.allowCustomValue?.()
       const opens = "setOpen" in (instance.api as object)
       // A number from text, like "90 days" on a slider, since a slider or number field given text would hold no number.
-      const state = instance.get() as {
-        value?: unknown
-        min?: unknown
-        max?: unknown
-      }
+      const state = instance.get() as Record<string, unknown>
       const key = keyFor(instance)
       // A value it already holds stays, like a chip whose item the list no longer shows.
       const holds = (value: unknown) =>
@@ -2575,6 +2594,26 @@ function createAgent(
         typeof args[0] === "string" &&
         typeof entry.options?.value !== "function"
       ) {
+        args = [[args[0]], ...args.slice(1)]
+      }
+      // Another set of a list, like a tree's checked items or a command's
+      // pages, takes one value as a list of one, and nothing else that isn't
+      // a list. One that reads text itself, like a layout's "60,40", doesn't.
+      const listKey =
+        action !== "setValue" && /^set[A-Z]/.test(action)
+          ? action[3].toLowerCase() + action.slice(4)
+          : undefined
+      if (
+        listKey &&
+        Array.isArray(state[listKey]) &&
+        !Array.isArray(args[0]) &&
+        typeof entry.options?.[listKey] !== "function"
+      ) {
+        if (typeof args[0] !== "string") {
+          throw new Error(
+            `${action} on ${entry.label ?? entry.component} (${entry.ref}) takes a list, not ${JSON.stringify(args[0]) ?? "nothing"}.`
+          )
+        }
         args = [[args[0]], ...args.slice(1)]
       }
       // The disabled items this step saw while it opened the list, if it did.
@@ -2925,6 +2964,7 @@ function createAgent(
     const setKey = goal?.key
     const was = setKey ? before[setKey] : undefined
     let result: unknown
+    canceled.clear()
     try {
       result = asAgent(run)
     } catch (error) {
@@ -2935,6 +2975,8 @@ function createAgent(
         `${action} on ${entry.label ?? entry.component} (${entry.ref}) failed: [redacted]`
       )
     }
+    // Read before any wait, while another agent's step can't clear it.
+    const refused = canceled.get(entry.id)
     // Some calls settle later, like a popup's `open()`, which resolves once it
     // closes. One that fails before the step ends fails the step. One that
     // fails later is the page's, unhandled as if the page had made the call.
@@ -3039,8 +3081,42 @@ function createAgent(
           `${action} on ${entry.label ?? entry.component} (${entry.ref}) took ${JSON.stringify(now)}, not ${JSON.stringify(args[0])}${steps && `: ${steps}`}. It is ${JSON.stringify(now)} now.`
         )
       }
+      // A change the app canceled, like a crop or an accordion's item, fails
+      // the step, unless the value already is what it asked for or the app
+      // makes a change itself a moment later.
+      const turnedDown =
+        goal && sameValue(now, goal.value) ? undefined : refused
+      // An expand or collapse with nowhere to go, like a leaf's expand or a
+      // panel that can't collapse, moved nothing. One already there did as asked.
+      const checks = instance.api as {
+        isExpanded?: (value: unknown) => boolean
+        isCollapsed?: (value: unknown) => boolean
+      }
+      // A panel the group doesn't have is neither, so either fails.
+      const has = (panel: unknown) => {
+        const { ids = [] } = instance.get() as { ids?: unknown[] }
+        return typeof panel === "number"
+          ? Number.isInteger(panel) && panel >= 0 && panel < ids.length
+          : ids.includes(panel)
+      }
+      const expanded =
+        result !== false || !/^(expand|collapse)$/.test(action)
+          ? undefined
+          : checks.isExpanded
+            ? checks.isExpanded(args[0])
+            : checks.isCollapsed
+              ? has(args[0])
+                ? !checks.isCollapsed(args[0])
+                : null
+              : undefined
+      const stuck = expanded !== undefined && expanded !== (action === "expand")
       // A private component says nothing of what it holds, not even that it stayed.
-      if (result === false && !secret && moves.test(action)) {
+      if (
+        !secret &&
+        (turnedDown !== undefined ||
+          (result === false && moves.test(action)) ||
+          stuck)
+      ) {
         // A page can turn a move down and make it itself a moment later, like
         // a router that owns the page number, so it gets the same second.
         const still = () => {
@@ -3060,9 +3136,11 @@ function createAgent(
           await frames()
         }
         if (still()) {
-          const key = stateKeys(entry, before).find(
-            (key) => key !== "open" && key in before
-          )
+          const key =
+            turnedDown ??
+            stateKeys(entry, before).find(
+              (key) => key !== "open" && key in before
+            )
           throw new Error(
             `${action} on ${entry.label ?? entry.component} (${entry.ref}) changed nothing${key ? `: it is still ${JSON.stringify(redact(entry, before[key], key) ?? null)}` : ""}.`
           )
