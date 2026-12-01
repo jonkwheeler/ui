@@ -51,12 +51,20 @@ jobs:
             echo "@tsrx/oxc: $oxc"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build the playground
+        run: pnpm --filter playground build
+
+      # Serve the build before Playwright starts: built by its web server, it
+      # can outlast the 60-second wait.
       - name: Specs
         working-directory: tests
         env:
           PLAYGROUND_PORT: "5300"
-          PLAYGROUND_BUILD: "1"
-        run: npx playwright test specs/menu specs/select specs/combobox specs/tree specs/popover --project octane
+          PLAYGROUND_SERVED: "1"
+        run: |
+          pnpm --filter playground preview &
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-connrefused --output /dev/null "http://localhost:$PLAYGROUND_PORT"
+          npx playwright test specs/menu specs/select specs/combobox specs/tree specs/popover --project octane
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -80,12 +88,20 @@ jobs:
         with:
           browsers: chromium
 
+      - name: Build the playground
+        run: pnpm --filter playground build
+
+      # Serve the build before Playwright starts: built by its web server, it
+      # can outlast the 60-second wait.
       - name: Specs
         working-directory: tests
         env:
           PLAYGROUND_PORT: "5300"
-          PLAYGROUND_BUILD: "1"
-        run: npx playwright test --project octane-tsrx
+          PLAYGROUND_SERVED: "1"
+        run: |
+          pnpm --filter playground preview &
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-connrefused --output /dev/null "http://localhost:$PLAYGROUND_PORT"
+          npx playwright test --project octane-tsrx
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -146,12 +162,20 @@ jobs:
             echo "@tsrx/oxc: $oxc"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build the playground
+        run: pnpm --filter playground build
+
+      # Serve the build before Playwright starts: built by its web server, it
+      # can outlast the 60-second wait.
       - name: Specs
         working-directory: tests
         env:
           PLAYGROUND_PORT: "5300"
-          PLAYGROUND_BUILD: "1"
-        run: npx playwright test --project octane --project octane-data --shard ${{ matrix.shard }}/2
+          PLAYGROUND_SERVED: "1"
+        run: |
+          pnpm --filter playground preview &
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-connrefused --output /dev/null "http://localhost:$PLAYGROUND_PORT"
+          npx playwright test --project octane --project octane-data --shard ${{ matrix.shard }}/2
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -213,12 +237,20 @@ jobs:
         with:
           browsers: chromium
 
+      - name: Build the playground
+        run: pnpm --filter playground build
+
+      # Serve the build before Playwright starts: built by its web server, it
+      # can outlast the 60-second wait.
       - name: Specs
         working-directory: tests
         env:
           PLAYGROUND_PORT: "5300"
-          PLAYGROUND_BUILD: "1"
-        run: npx playwright test -c playwright.octane-fork.config.ts --project octane-portal
+          PLAYGROUND_SERVED: "1"
+        run: |
+          pnpm --filter playground preview &
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-connrefused --output /dev/null "http://localhost:$PLAYGROUND_PORT"
+          npx playwright test -c playwright.octane-fork.config.ts --project octane-portal
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
