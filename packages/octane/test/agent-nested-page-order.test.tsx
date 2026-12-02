@@ -11,6 +11,10 @@ import {
 } from "../src/accordion"
 import { createAgent } from "../src/agent"
 
+// jsdom has no getAnimations, which an open panel calls a frame after it
+// mounts, so a slow run that unmounts after that frame reports an error.
+Element.prototype.getAnimations ??= () => []
+
 let root: Root | undefined
 afterEach(async () => {
   await act(async () => root?.unmount())
