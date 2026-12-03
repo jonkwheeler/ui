@@ -1,6 +1,6 @@
 /** @jsxImportSource octane */
 import type { Primitive } from "@ui-sdk/core"
-import { portalTarget } from "@ui-sdk/core/renderer"
+import { portalTarget, renderedAt } from "@ui-sdk/core/renderer"
 import * as React from "octane"
 import { useControllerTarget } from "./controller-target"
 import { mergeRefs } from "./render-element"
@@ -20,6 +20,12 @@ type PopupContainer = Element | DocumentFragment | null | undefined
 // The container the nearest popup above renders into. Popups inside it render
 // there too, like a menu inside a portaled popover, unless they name their own.
 const InheritedContainer = React.createContext<PopupContainer>(undefined)
+
+// The element of the popup around, which popups inside it render in, though
+// a container takes them elsewhere in the page.
+const PopupAround = React.createContext<(() => Node | undefined) | undefined>(
+  undefined
+)
 
 // A popup's container: its own, else the one the popup around it renders into.
 function usePopupContainer(own: PopupContainer) {
@@ -50,7 +56,8 @@ function Popup({
   container: PopupContainer
 }) {
   const target = portalTarget(container)
-  const [tree] = React.useState(followTree)
+  const around = React.useContext(PopupAround)
+  const [tree] = React.useState(() => followTree(around))
   // A tree rendered hidden attaches no refs and runs no layout effects, but
   // insertion effects run once the portal appended the popup, so the popup is
   // found in its container and hides unless its tree shows.
@@ -59,15 +66,18 @@ function Popup({
       tree.placed(target)
     }
   }, [tree, target])
-  // A part's element carries the part's ref in its props, joined here by the one that follows the tree.
+  // A part's element carries the part's ref in its props, joined here by the
+  // one that follows the tree. That one goes first: the part's ref shows the
+  // popup above the ones inside it, found through this one's element.
   const part = element as React.ReactElement<{ ref?: React.Ref<unknown> }>
   const tracked = React.cloneElement(part, {
-    ref: mergeRefs(part.props.ref ?? null, tree.track),
+    ref: mergeRefs(tree.own, part.props.ref ?? null),
   })
+  const inside = <PopupAround value={tree.element}>{tracked}</PopupAround>
   const content = container ? (
-    <InheritedContainer value={container}>{tracked}</InheritedContainer>
+    <InheritedContainer value={container}>{inside}</InheritedContainer>
   ) : (
-    tracked
+    inside
   )
   return (
     <>
@@ -80,10 +90,11 @@ function Popup({
 // Hides a popup with the tree it renders in, like a hidden <Activity> or a
 // Suspense fallback, and shows it again with the tree, so a popup in the top
 // layer never stays shown and focused over what replaced its tree.
-function followTree() {
+function followTree(around: (() => Node | undefined) | undefined) {
   // The popup's elements: what the portal appended, and the element its ref
   // gets. A render can add elements of its own around the popup's.
   let els: HTMLElement[] = []
+  let own: HTMLElement | undefined
   let isShown = false
   let show: (() => void) | undefined
   let lastBefore: ChildNode | null = null
@@ -105,7 +116,16 @@ function followTree() {
   }
   return {
     // The ref for the popup's element. Octane lets go of it while the tree is hidden, so it's kept.
-    track,
+    own(next: unknown) {
+      if (next instanceof HTMLElement && next !== own) {
+        own = next
+        if (around) {
+          renderedAt(next, around)
+        }
+      }
+      track(next)
+    },
+    element: () => own,
     // Notes the container's last node before the portal appends the popup to it.
     placing(target: Element | DocumentFragment) {
       lastBefore = target.lastChild

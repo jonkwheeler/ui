@@ -27,6 +27,7 @@ import {
   dialogFixture,
   dialogOptions,
   dialogParts,
+  nestedDialogOptions,
 } from "tests/fixtures/dialog.ts"
 import { exposeDialogFixture, recordOpenChange } from "./shared"
 
@@ -98,13 +99,16 @@ function Fixture() @{
         @if (parts.nested) {
           <Dialog
             defaultOpen={parts.nestedOpen}
+            {...nestedDialogOptions()}
             onOpenChange={(open, details) =>
               recordOpenChange("nested", open, details)
             }
           >
-            <DialogTrigger>
-              {dialogFixture.nested.trigger as string}
-            </DialogTrigger>
+            @if (parts.nestedTrigger) {
+              <DialogTrigger>
+                {dialogFixture.nested.trigger as string}
+              </DialogTrigger>
+            }
             @if (parts.backdrop) {
               <DialogBackdrop className="dialog-backdrop" />
             }
