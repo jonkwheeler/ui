@@ -164,18 +164,18 @@ function dialogParts(
     return element && (inline ? element : renderPopup(element, target))
   }
 
-  function Shortcut(props: ShortcutPartProps) {
-    const trigger = React.useContext(TriggerContext)
-    if (useNearest(primitive)) {
-      return <ShortcutPart inherited={trigger?.shortcut} {...props} />
-    }
-    // Inside a trigger whose dialog hasn't mounted yet, there's no shortcut to show.
-    if (trigger) {
-      return null
-    }
-    throw new Error(`${name} parts must be used inside <${name}>.`)
+  return {
+    Root,
+    Trigger,
+    Backdrop,
+    Content,
+    Title: parts.Title,
+    Description: parts.Description,
+    Close: parts.Close,
   }
+}
 
+function dialogShortcut(primitive: typeof dialogPrimitive, name: string) {
   function ShortcutPart({
     inherited,
     shortcut,
@@ -191,15 +191,16 @@ function dialogParts(
     )
   }
 
-  return {
-    Root,
-    Trigger,
-    Backdrop,
-    Content,
-    Title: parts.Title,
-    Description: parts.Description,
-    Close: parts.Close,
-    Shortcut,
+  return function Shortcut(props: ShortcutPartProps) {
+    const trigger = React.useContext(TriggerContext)
+    if (useNearest(primitive)) {
+      return <ShortcutPart inherited={trigger?.shortcut} {...props} />
+    }
+    // Inside a trigger whose dialog hasn't mounted yet, there's no shortcut to show.
+    if (trigger) {
+      return null
+    }
+    throw new Error(`${name} parts must be used inside <${name}>.`)
   }
 }
 
@@ -207,6 +208,7 @@ export {
   type ClosePartProps,
   type ContentPartProps,
   dialogParts,
+  dialogShortcut,
   type ShortcutPartProps,
   type TriggerPartProps,
 }

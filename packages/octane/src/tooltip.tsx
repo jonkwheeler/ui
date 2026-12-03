@@ -1,6 +1,7 @@
 /** @jsxImportSource octane */
 import {
   tooltip,
+  type TooltipArrowState,
   type TooltipContentProps,
   type TooltipContentState,
   type TooltipOptions,
@@ -9,6 +10,7 @@ import {
   type TooltipTriggerProps,
   type TooltipTriggerState,
 } from "@ui-sdk/core/tooltip"
+import { tooltipArrow, tooltipShortcut } from "@ui-sdk/core/renderer"
 import * as React from "octane"
 import {
   Connected,
@@ -22,13 +24,14 @@ import {
   createParts,
   HandleScope,
   renderElement,
+  useHandle,
   useNearest,
   usePart,
   usePrimitive,
   type PartProps,
 } from "./use-primitive"
 
-const parts = createParts(tooltip, { trigger: "button", arrow: "div" })
+const parts = createParts(tooltip, { trigger: "button" })
 
 // Where the popup renders. Set on <Tooltip> or <TooltipContent>.
 const ContainerContext = React.createContext<PopupContainer>(undefined)
@@ -124,7 +127,11 @@ function TooltipContent<Payload = unknown>({
  * An arrow on the tooltip's edge that points at its trigger.
  * @stable
  */
-const TooltipArrow = parts.Arrow
+function TooltipArrow(props: PartProps<"div", TooltipArrowState>) {
+  const owner = useHandle(tooltip)
+  owner.instance.use(tooltipArrow)
+  return usePart(owner, "arrow", {}, props)
+}
 
 const text = (state: TooltipShortcutState) => state.text
 
@@ -151,8 +158,10 @@ function ShortcutPart({
   children = text,
   ...props
 }: PartProps<"span", TooltipShortcutState> & TooltipShortcutProps) {
+  const owner = useHandle(tooltip)
+  owner.instance.use(tooltipShortcut)
   return usePart(
-    tooltip,
+    owner,
     "shortcut",
     { shortcut },
     { ...props, children },
