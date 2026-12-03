@@ -202,6 +202,7 @@ export type {
   ListboxItemState,
   ListboxOptions,
   ListboxPrimitive,
+  ListboxSharedOptions,
   ListboxState,
   ListboxValue,
   ListboxValueChangeReason,
